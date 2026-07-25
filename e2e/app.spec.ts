@@ -1,11 +1,58 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Outreach Generator E2E User Journeys', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/generate', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          versions: [
+            {
+              style: 'professional',
+              subject: 'Cold Outreach Subject',
+              body: 'Cold Outreach Body',
+              wordCount: 15,
+              readTimeSeconds: 5,
+            },
+            {
+              style: 'conversational',
+              subject: 'Conversational Subject',
+              body: 'Conversational Body',
+              wordCount: 12,
+              readTimeSeconds: 4,
+            },
+            {
+              style: 'direct',
+              subject: 'Direct Subject',
+              body: 'Direct Body',
+              wordCount: 10,
+              readTimeSeconds: 3,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/refine', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          style: 'professional',
+          subject: 'Refined Subject',
+          body: 'Refined Body',
+          wordCount: 10,
+          readTimeSeconds: 3,
+        }),
+      });
+    });
+  });
+
   test('completes primary Cold Outreach generation flow in British English', async ({ page }) => {
     await page.goto('/');
 
-    // Verify Title & Topbar
-    await expect(page.getByRole('link', { name: 'AvailLogic Home' })).toBeVisible();
+    // Verify Step 1
     await expect(page.getByText('Step 1: Choose Sales Scenario')).toBeVisible();
 
     // Select Cold Outreach Scenario

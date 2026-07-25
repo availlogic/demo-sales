@@ -3,10 +3,11 @@ import { describe, it, expect } from 'vitest';
 import App from './App';
 
 describe('App component', () => {
-  it('renders application header and scenario selector initially', () => {
+  it('renders without header and footer, showing scenario selector initially', () => {
     render(<App />);
 
-    expect(screen.getByText('Outreach Generator')).toBeInTheDocument();
+    expect(screen.queryByText('Outreach Generator')).not.toBeInTheDocument();
+    expect(screen.queryByText(/All rights reserved/i)).not.toBeInTheDocument();
     expect(screen.getByText('Step 1: Choose Sales Scenario')).toBeInTheDocument();
   });
 

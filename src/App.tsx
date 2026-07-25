@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Topbar } from './components/Topbar';
 import { IntroBanner } from './components/IntroBanner';
 import { StepIndicator } from './components/StepIndicator';
 import { ScenarioSelector } from './components/ScenarioSelector';
@@ -104,7 +103,6 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
-      <Topbar />
       <IntroBanner />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -156,10 +154,6 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
-
-      <footer className="bg-slate-50 border-t border-slate-200 py-6 px-4 text-center text-xs text-slate-500">
-        <p>© 2026 AvailLogic Showcase. All rights reserved. Zero data retention policy strictly enforced.</p>
-      </footer>
     </div>
   );
 };
