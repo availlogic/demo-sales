@@ -60,6 +60,10 @@ export async function onRequestPost(context: EventContext): Promise<Response> {
 
     const systemPrompt = `You are an expert sales email editor. Refine the given email according to the user's refinement instruction while keeping the tone style (${style}) and dialect (${selectedDialect}).
 
+CRITICAL QUALITY & GRAMMAR INSTRUCTIONS:
+- Ensure the output is grammatically flawless and natural-sounding.
+- Fix any pre-existing grammatical anomalies, double articles (e.g. "Our The..."), double periods, or sentence fragments/splices while executing the refinement instruction.
+
 Return ONLY a valid JSON object matching this schema:
 {
   "style": "${style}",
@@ -113,7 +117,9 @@ Original Context: ${JSON.stringify(originalContext || {})}`;
   }
 
   // Showcase fallback logic for refine
-  let newBody = currentEmail.body;
+  let newBody = currentEmail.body
+    .replace(/\bOur\s+The\b/gi, 'Our')
+    .replace(/\.\s+helps\b/gi, ', helping');
   let newSubject = currentEmail.subject;
 
   const lowerInst = refinementInstruction.toLowerCase();

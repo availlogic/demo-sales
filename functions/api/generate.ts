@@ -19,36 +19,67 @@ function calculateReadTimeSeconds(wordCount: number): number {
   return Math.round((wordCount / 250) * 60);
 }
 
+function cleanProductDescription(productInput: string, valueProp: string, isUK: boolean) {
+  const trimmed = (productInput || 'our solutions').trim().replace(/\.+$/, '');
+  const cleanValue = (valueProp || 'improve efficiency across your operations').trim().replace(/\.+$/, '');
+  const isOrganise = isUK ? 'organisations' : 'organizations';
+  const verb = isUK ? 'optimise' : 'optimize';
+
+  const verbMatch = trimmed.match(/^(?:the\s+)?(.+?)\s+is\s+(?:a|an)\s+(.+)$/i);
+
+  if (verbMatch) {
+    const rawName = verbMatch[1].trim();
+    const desc = verbMatch[2].trim();
+    const name = rawName.replace(/^the\s+/i, '');
+    return {
+      shortName: name,
+      professionalSentence: `Our solution, ${name}, is a ${desc}, helping teams ${verb} workflow performance and ${cleanValue}.`,
+      conversationalSentence: `We've built ${name}, a ${desc}, specifically designed to help ${isOrganise} ${cleanValue}.`,
+      directSentence: `${name} is a ${desc}, directly enabling teams to ${cleanValue}.`,
+    };
+  }
+
+  const shortName = trimmed.replace(/^the\s+/i, '');
+  return {
+    shortName,
+    professionalSentence: `Our ${shortName} helps teams ${verb} workflow performance and ${cleanValue}.`,
+    conversationalSentence: `We've built ${shortName} specifically designed to help ${isOrganise} ${cleanValue}.`,
+    directSentence: `Our ${shortName} directly enables teams to ${cleanValue}.`,
+  };
+}
+
 function getFallbackVersions(scenario: string, dialect: string, context: any) {
   const isUK = dialect === 'en-GB';
-  const prospect = context.prospectName || 'Prospect';
-  const company = context.companyName || 'Company';
-  const sender = context.senderName || 'Alex';
+  const prospect = (context.prospectName || 'Prospect').trim();
+  const company = (context.companyName || 'Company').trim();
+  const sender = (context.senderName || 'Alex').trim();
 
   if (scenario === 'cold-outreach') {
-    const product = context.productService || 'our solutions';
+    const productInput = context.productService || 'our solutions';
     const value = context.valueProposition || 'improve efficiency across your operations';
-    const action = context.desiredAction || 'Book a meeting';
+    const action = (context.desiredAction || 'Book a meeting').trim();
+
+    const parsedProduct = cleanProductDescription(productInput, value, isUK);
 
     return [
       {
         style: 'professional',
-        subject: isUK ? `Streamlining Operations at ${company}` : `Streamlining Operations at ${company}`,
-        body: `Dear ${prospect},\n\nI noticed that ${company} is expanding its footprint in the market. Managing seamless execution often introduces operational bottlenecks.\n\nOur ${product} helps teams ${isUK ? 'optimise' : 'optimize'} workflow performance and ${value}.\n\nWould you be open to a 15-minute introductory discussion next week to ${action.toLowerCase()}?\n\nBest regards,\n\n${sender}`,
+        subject: `Streamlining Operations at ${company}`,
+        body: `Dear ${prospect},\n\nI noticed that ${company} is expanding its footprint in the market. Managing seamless execution often introduces operational bottlenecks.\n\n${parsedProduct.professionalSentence}\n\nWould you be open to a 15-minute introductory discussion next week to ${action.toLowerCase()}?\n\nBest regards,\n\n${sender}`,
         wordCount: 0,
         readTimeSeconds: 0,
       },
       {
         style: 'conversational',
         subject: `Quick thought on ${company}'s growth`,
-        body: `Hi ${prospect},\n\nHope your week is going well!\n\nI was looking into ${company} recently and wanted to reach out. We've built ${product} specifically designed to help ${isUK ? 'organisations' : 'organizations'} ${value}.\n\nDo you have 10 minutes for a quick chat next week to ${action.toLowerCase()}?\n\n${isUK ? 'Cheers' : 'Best'},\n\n${sender}`,
+        body: `Hi ${prospect},\n\nHope your week is going well!\n\nI was looking into ${company} recently and wanted to reach out. ${parsedProduct.conversationalSentence}\n\nDo you have 10 minutes for a quick chat next week to ${action.toLowerCase()}?\n\n${isUK ? 'Cheers' : 'Best'},\n\n${sender}`,
         wordCount: 0,
         readTimeSeconds: 0,
       },
       {
         style: 'direct',
         subject: `Faster results for ${company}`,
-        body: `${prospect},\n\nManual execution slows down operations and introduces unnecessary cost.\n\nOur ${product} directly enables teams to ${value}.\n\nAre you available for a brief call this Thursday to see a quick demo?\n\nBest,\n\n${sender}`,
+        body: `${prospect},\n\nManual execution slows down operations and introduces unnecessary cost.\n\n${parsedProduct.directSentence}\n\nAre you available for a brief call this Thursday to see a quick demo?\n\nBest,\n\n${sender}`,
         wordCount: 0,
         readTimeSeconds: 0,
       },
@@ -63,8 +94,8 @@ function getFallbackVersions(scenario: string, dialect: string, context: any) {
   }
 
   if (scenario === 'meeting-followup') {
-    const summary = context.meetingSummary || 'our recent discussion';
-    const actions = context.actionItems || 'agreed next steps';
+    const summary = (context.meetingSummary || 'our recent discussion').trim().replace(/\.+$/, '');
+    const actions = (context.actionItems || 'agreed next steps').trim();
 
     return [
       {
@@ -99,8 +130,8 @@ function getFallbackVersions(scenario: string, dialect: string, context: any) {
   }
 
   // proposal-cover
-  const project = context.projectSummary || 'the proposed project';
-  const benefits = context.keyBenefits || 'significant efficiency and performance gains';
+  const project = (context.projectSummary || 'the proposed project').trim().replace(/\.+$/, '').replace(/^the\s+/i, '');
+  const benefits = (context.keyBenefits || 'significant efficiency and performance gains').trim();
 
   return [
     {
@@ -176,6 +207,11 @@ export async function onRequestPost(context: EventContext): Promise<Response> {
     const systemPrompt = `You are an expert sales email strategist. Generate exactly 3 email draft variations representing distinct tone styles: "professional", "conversational", and "direct".
 Strictly follow regional English dialect: ${selectedDialect === 'en-GB' ? 'British English (en-GB) - use British spelling like personalised, optimise, organise, programme, favour, etc.' : 'American English (en-US) - use American spelling like personalized, optimize, organize, program, favor, etc.'}.
 
+CRITICAL QUALITY & GRAMMAR INSTRUCTIONS:
+- You must write grammatically flawless, natural-sounding, high-converting sales emails.
+- Deconstruct and synthesize user context inputs (product/service descriptions, value propositions, desired actions) into smooth prose.
+- NEVER copy-paste user inputs verbatim if doing so creates awkward phrases, double articles (e.g. "Our The Product"), sentence fragments, double periods, or dangling verbs (e.g. "games. helps"). Extract brand names and key concepts cleanly and integrate them fluidly.
+
 Return ONLY a valid JSON object with the following schema:
 {
   "versions": [
@@ -237,3 +273,4 @@ Context: ${JSON.stringify(salesContext)}`;
     headers: { 'Content-Type': 'application/json' },
   });
 }
+

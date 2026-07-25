@@ -43,4 +43,27 @@ describe('POST /api/refine edge function', () => {
     expect(data.body).toContain('P.S.');
     expect(data.wordCount).toBeGreaterThan(0);
   });
+
+  it('cleans pre-existing grammar glitches like "Our The" or ". helps" during refinement', async () => {
+    const request = new Request('http://localhost/api/refine', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        currentEmail: {
+          subject: 'Streamlining Operations at Maxithome Ltd',
+          body: 'Dear Ellen Mao,\n\nOur The MindFlex is a platform. helps teams optimise workflow performance.\n\nBest,\nVictor Xu',
+        },
+        refinementInstruction: 'Make it shorter',
+        style: 'professional',
+        dialect: 'en-GB',
+      }),
+    });
+
+    const res = await onRequestPost({ request, env: {} } as any);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.body).not.toMatch(/Our\s+The/i);
+    expect(data.body).not.toMatch(/\.\s+helps/i);
+  });
 });
+
