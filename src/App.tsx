@@ -8,12 +8,9 @@ import { ResultsPanel } from './components/ResultsPanel';
 import { RateLimitBanner } from './components/RateLimitBanner';
 import { ScenarioType, EmailVersion, ToneStyle, GenerateRequest } from './types';
 import { generateEmails, refineEmail, ApiCustomError } from './utils/api';
-import { useIframeAutoHeight } from './hooks/useIframeAutoHeight';
 import { RotateCcw } from 'lucide-react';
 
 export const App: React.FC = () => {
-  useIframeAutoHeight();
-
   const [selectedScenario, setSelectedScenario] = useState<ScenarioType | null>(null);
   const [generatedVersions, setGeneratedVersions] = useState<EmailVersion[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);

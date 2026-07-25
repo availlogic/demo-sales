@@ -118,10 +118,7 @@ npm run test:e2e
    ```
    This ensures that **only** `/api/*` API requests trigger Cloudflare Pages Functions (`functions/` directory), while all static assets (JavaScript, CSS, images) are served directly via Cloudflare CDN without being intercepted by Functions (preventing `text/html` MIME type errors on module scripts).
 
-3. **Iframe Integration & Auto-Height Communication**:
-   When embedded as an iframe into `availlogic.com`, the app uses the `useIframeAutoHeight` hook (`src/hooks/useIframeAutoHeight.ts`) to dynamically calculate page height (observing window resize and DOM mutations via `ResizeObserver`) and transmit height updates to the parent frame using `window.parent.postMessage({ type: 'AVAILLOGIC_DEMO_RESIZE', height }, '*')`.
-
-4. **Deploy via Wrangler CLI**:
+3. **Deploy via Wrangler CLI**:
    ```bash
    npx wrangler pages deploy dist --project-name=demo-sales
    ```
