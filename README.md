@@ -96,15 +96,32 @@ npm run test:e2e
 
 ## 7. Deployment Instructions
 
-### Cloudflare Pages Deployment
-
 1. **Configure Environment Secrets & Variables**:
    In the Cloudflare Pages Dashboard or via `wrangler`:
    - `LLM_API_KEY` (Secret): Anthropic API Key
    - `LLM_BASE_URL` (Variable): `https://api.anthropic.com`
    - `LLM_MODEL_NAME` (Variable): `claude-3-5-sonnet-20241022`
 
-2. **Deploy via Wrangler CLI**:
+2. **Cloudflare Pages Routing Configuration (`public/_routes.json`)**:
+   The project includes a `public/_routes.json` file configured as follows:
+   ```json
+   {
+     "version": 1,
+     "include": [
+       "/api/*"
+     ],
+     "exclude": [
+       "/assets/*",
+       "/*.*"
+     ]
+   }
+   ```
+   This ensures that **only** `/api/*` API requests trigger Cloudflare Pages Functions (`functions/` directory), while all static assets (JavaScript, CSS, images) are served directly via Cloudflare CDN without being intercepted by Functions (preventing `text/html` MIME type errors on module scripts).
+
+3. **Iframe Integration & Auto-Height Communication**:
+   When embedded as an iframe into `availlogic.com`, the app uses the `useIframeAutoHeight` hook (`src/hooks/useIframeAutoHeight.ts`) to dynamically calculate page height (observing window resize and DOM mutations via `ResizeObserver`) and transmit height updates to the parent frame using `window.parent.postMessage({ type: 'AVAILLOGIC_DEMO_RESIZE', height }, '*')`.
+
+4. **Deploy via Wrangler CLI**:
    ```bash
    npx wrangler pages deploy dist --project-name=demo-sales
    ```
