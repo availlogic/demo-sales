@@ -68,5 +68,59 @@ describe('POST /api/generate edge function', () => {
       expect(version.body).not.toMatch(/\.\s+helps/i);
     }
   });
+
+  it('formats key benefits in proposal-cover scenario as multi-line bullet points', async () => {
+    const request = new Request('http://localhost/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scenario: 'proposal-cover',
+        dialect: 'en-GB',
+        context: {
+          prospectName: 'Emma Watson',
+          companyName: 'Vanguard Tech',
+          projectSummary: 'Enterprise cloud migration',
+          keyBenefits: '99.99% SLA uptime, 40% reduction in infrastructure costs, full SOC2 and GDPR compliance.',
+          senderName: 'Alex Johnson',
+        },
+      }),
+    });
+
+    const res = await onRequestPost({ request, env: {} } as any);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.versions).toHaveLength(3);
+
+    for (const version of data.versions) {
+      expect(version.body).toMatch(/- 99\.99% SLA uptime\n- 40% reduction in infrastructure costs\n- Full SOC2 and GDPR compliance\./);
+    }
+  });
+
+  it('formats action items in meeting-followup scenario as multi-line bullet points', async () => {
+    const request = new Request('http://localhost/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scenario: 'meeting-followup',
+        dialect: 'en-GB',
+        context: {
+          prospectName: 'David Miller',
+          companyName: 'Apex Financial',
+          meetingSummary: 'Discussed Q3 goals',
+          actionItems: 'Send technical architecture deck, schedule 30-minute technical deep dive with engineering team.',
+          senderName: 'Alex Johnson',
+        },
+      }),
+    });
+
+    const res = await onRequestPost({ request, env: {} } as any);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.versions).toHaveLength(3);
+
+    for (const version of data.versions) {
+      expect(version.body).toMatch(/- Send technical architecture deck\n- Schedule 30-minute technical deep dive with engineering team\./);
+    }
+  });
 });
 

@@ -5,7 +5,7 @@ test.describe('Outreach Generator E2E User Journeys', () => {
     await page.goto('/');
 
     // Verify Title & Topbar
-    await expect(page.getByText('Outreach Generator')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'AvailLogic Home' })).toBeVisible();
     await expect(page.getByText('Step 1: Choose Sales Scenario')).toBeVisible();
 
     // Select Cold Outreach Scenario

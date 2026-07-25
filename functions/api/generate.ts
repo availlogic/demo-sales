@@ -19,6 +19,25 @@ function calculateReadTimeSeconds(wordCount: number): number {
   return Math.round((wordCount / 250) * 60);
 }
 
+function formatBulletPoints(input: string): string {
+  if (!input || !input.trim()) return '';
+  const trimmed = input.trim();
+  const items = trimmed.includes('\n')
+    ? trimmed.split('\n')
+    : trimmed.split(/[,;]/);
+
+  const formatted = items
+    .map((item) => {
+      let cleaned = item.trim().replace(/^[-*•]\s*/, '');
+      if (!cleaned) return '';
+      cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+      return `- ${cleaned}`;
+    })
+    .filter(Boolean);
+
+  return formatted.length > 0 ? formatted.join('\n') : `- ${trimmed}`;
+}
+
 function cleanProductDescription(productInput: string, valueProp: string, isUK: boolean) {
   const trimmed = (productInput || 'our solutions').trim().replace(/\.+$/, '');
   const cleanValue = (valueProp || 'improve efficiency across your operations').trim().replace(/\.+$/, '');
@@ -95,13 +114,14 @@ function getFallbackVersions(scenario: string, dialect: string, context: any) {
 
   if (scenario === 'meeting-followup') {
     const summary = (context.meetingSummary || 'our recent discussion').trim().replace(/\.+$/, '');
-    const actions = (context.actionItems || 'agreed next steps').trim();
+    const rawActions = (context.actionItems || 'agreed next steps').trim();
+    const actions = formatBulletPoints(rawActions);
 
     return [
       {
         style: 'professional',
         subject: `Follow-up & Action Items: ${company} / AvailLogic`,
-        body: `Dear ${prospect},\n\nThank you for taking the time to speak today regarding ${summary}.\n\nAs discussed, here are the key action items:\n- ${actions}\n\nPlease let me know if you need any additional information before our next milestone.\n\nBest regards,\n\n${sender}`,
+        body: `Dear ${prospect},\n\nThank you for taking the time to speak today regarding ${summary}.\n\nAs discussed, here are the key action items:\n${actions}\n\nPlease let me know if you need any additional information before our next milestone.\n\nBest regards,\n\n${sender}`,
         wordCount: 0,
         readTimeSeconds: 0,
       },
@@ -131,13 +151,14 @@ function getFallbackVersions(scenario: string, dialect: string, context: any) {
 
   // proposal-cover
   const project = (context.projectSummary || 'the proposed project').trim().replace(/\.+$/, '').replace(/^the\s+/i, '');
-  const benefits = (context.keyBenefits || 'significant efficiency and performance gains').trim();
+  const rawBenefits = (context.keyBenefits || 'significant efficiency and performance gains').trim();
+  const benefits = formatBulletPoints(rawBenefits);
 
   return [
     {
       style: 'professional',
       subject: `Proposal Submission for ${company}: ${project}`,
-      body: `Dear ${prospect},\n\nI am pleased to submit our formal proposal for ${project} at ${company}.\n\nKey highlights of our solution include:\n- ${benefits}\n\nPlease find the attached document for review. I welcome the opportunity to address any questions during our upcoming review session.\n\nBest regards,\n\n${sender}`,
+      body: `Dear ${prospect},\n\nI am pleased to submit our formal proposal for ${project} at ${company}.\n\nKey highlights of our solution include:\n${benefits}\n\nPlease find the attached document for review. I welcome the opportunity to address any questions during our upcoming review session.\n\nBest regards,\n\n${sender}`,
       wordCount: 0,
       readTimeSeconds: 0,
     },
@@ -211,6 +232,7 @@ CRITICAL QUALITY & GRAMMAR INSTRUCTIONS:
 - You must write grammatically flawless, natural-sounding, high-converting sales emails.
 - Deconstruct and synthesize user context inputs (product/service descriptions, value propositions, desired actions) into smooth prose.
 - NEVER copy-paste user inputs verbatim if doing so creates awkward phrases, double articles (e.g. "Our The Product"), sentence fragments, double periods, or dangling verbs (e.g. "games. helps"). Extract brand names and key concepts cleanly and integrate them fluidly.
+- When formatting key action items or proposal key benefits/highlights, present multi-point items as clean multi-line bullet lists (e.g. "- Item 1\n- Item 2").
 
 Return ONLY a valid JSON object with the following schema:
 {
