@@ -1,0 +1,19 @@
+name = "demo-sales"
+pages_build_output_dir = "dist"
+compatibility_date = "2024-03-01"
+
+[vars]
+LLM_BASE_URL = "https://api.anthropic.com"
+LLM_MODEL_NAME = "claude-3-5-sonnet-20241022"
+RATE_LIMIT_MAX = "15"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "RATE_LIMIT_KV_DEMO_SALES"
+
+[ai]
+binding = "AI"
+
+[[vectorize]]
+binding = "VECTORIZE_INDEX"
+index_name = "demo-sales-vectors"
