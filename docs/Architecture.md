@@ -118,7 +118,7 @@ functions/api/
 
 | Edge Module | Responsibility | Key Interactions |
 |:---|:---|:---|
-| **`_middleware.ts`** | Intercepts requests to `/api/*`. Extracts `CF-Connecting-IP`, reads `RATE_LIMIT_KV`, enforces max 15 req/hour, updates counter, returns HTTP 429 on limit exhaustion. | Cloudflare KV (`RATE_LIMIT_KV`) |
+| **`_middleware.ts`** | Intercepts requests to `/api/*`. Extracts `CF-Connecting-IP`, reads `RATE_LIMIT_KV`, enforces 1-hour sliding window log rate limit, updates timestamp array, returns HTTP 429 & `Retry-After` on limit exhaustion. | Cloudflare KV (`RATE_LIMIT_KV`) |
 | **`generate.ts`** | Validates scenario payload, constructs multi-tone Anthropic `/v1/messages` system prompt with `dialect` directives, proxies to LLM provider API, parses & calculates metadata. | `LLM_BASE_URL`, `LLM_API_KEY` |
 | **`refine.ts`** | Receives active email draft, refinement instruction, style, and `dialect`. Constructs refinement prompt, calls LLM, updates email tab contents. | `LLM_BASE_URL`, `LLM_API_KEY` |
 
@@ -143,13 +143,13 @@ sequenceDiagram
     User->>UI: Click "Generate Emails →"
     UI->>UI: Set isLoading = true, Display Loading Spinner
     UI->>MW: POST /api/generate { scenario, dialect, context }
-    MW->>KV: GET ratelimit:{client_ip}:{hour_key}
-    alt Limit Exhausted (count >= 15)
-        KV-->>MW: Return count = 15
-        MW-->>UI: Return HTTP 429 { error: "Rate limit exceeded" }
+    MW->>KV: GET rate:{client_ip}
+    MW->>MW: Filter timestamps (now - ts < 1h)
+    alt Limit Exhausted (valid timestamps >= RATE_LIMIT_MAX)
+        MW-->>UI: Return HTTP 429 { error: "Rate limit exceeded", resetAt } + Retry-After
         UI->>UI: Display RateLimitBanner component
-    else Limit Available (count < 15)
-        MW->>KV: PUT ratelimit:{client_ip}:{hour_key} (count + 1, TTL 3600s)
+    else Limit Available (valid timestamps < RATE_LIMIT_MAX)
+        MW->>KV: PUT rate:{client_ip} [timestamps + now] (TTL 3600s)
         MW->>Edge: Forward Request Payload
         Edge->>Edge: Construct System Prompt with en-GB/en-US Rules
         Edge->>LLM: POST /v1/messages { system, messages, max_tokens }
@@ -177,9 +177,10 @@ sequenceDiagram
     User->>UI: Click "Apply Refinement"
     UI->>UI: Set isRefining = true
     UI->>MW: POST /api/refine { currentEmail, refinementInstruction, style, dialect, originalContext }
-    MW->>KV: GET ratelimit:{client_ip}:{hour_key}
-    alt Limit Available (count < 15)
-        MW->>KV: PUT ratelimit:{client_ip}:{hour_key} (count + 1)
+    MW->>KV: GET rate:{client_ip}
+    MW->>MW: Filter timestamps (now - ts < 1h)
+    alt Limit Available (valid timestamps < RATE_LIMIT_MAX)
+        MW->>KV: PUT rate:{client_ip} [timestamps + now]
         MW->>Edge: Forward Refinement Payload
         Edge->>Edge: Format Refinement Prompt maintaining Dialect
         Edge->>LLM: POST /v1/messages { system, messages }

@@ -13,40 +13,43 @@ export interface EventContext {
 export async function onRequest(context: EventContext): Promise<Response> {
   const { request, env, next } = context;
 
-  // Extract client IP
-  const clientIp = request.headers.get('CF-Connecting-IP') || request.headers.get('x-forwarded-for') || '127.0.0.1';
-  const limitMax = parseInt(env.RATE_LIMIT_MAX || '15', 10);
+  // Extract client IP using CF-Connecting-IP (do NOT use X-Forwarded-For)
+  const clientIp = request.headers.get('CF-Connecting-IP') || '127.0.0.1';
+  const kvKey = `rate:${clientIp}`;
+  const now = Date.now();
+  const WINDOW_MS = 60 * 60 * 1000; // 1 hour sliding window
+  const limitMax = parseInt(env.RATE_LIMIT_MAX || '10', 10);
 
-  // Current UTC hour key: YYYY-MM-DD-HH
-  const now = new Date();
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(now.getUTCDate()).padStart(2, '0');
-  const hour = String(now.getUTCHours()).padStart(2, '0');
-  const hourKey = `${year}-${month}-${day}-${hour}`;
-  const kvKey = `ratelimit:${clientIp}:${hourKey}`;
-
-  // Next hour reset timestamp (Unix epoch in seconds)
-  const nextHour = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours() + 1, 0, 0));
-  const resetAt = Math.floor(nextHour.getTime() / 1000);
-
-  let count = 0;
+  let timestamps: number[] = [];
   if (env.RATE_LIMIT_KV) {
     try {
-      const val = await env.RATE_LIMIT_KV.get(kvKey);
-      if (val) {
-        count = parseInt(val, 10);
+      const raw = await env.RATE_LIMIT_KV.get(kvKey);
+      if (raw) {
+        timestamps = JSON.parse(raw);
       }
     } catch {
-      // fallback if KV fails
+      // Fail-open strategy: fallback to empty array if KV fails
     }
   }
 
-  if (count >= limitMax) {
+  // Core cleanup logic: Filter out timestamps older than 1 hour (WINDOW_MS).
+  // Executed on every request to purge stale entries from the sliding window log.
+  // Note: expirationTtl (3600s) on KV put is a separate mechanism used solely
+  // to physically delete inactive keys from KV storage to free memory.
+  timestamps = timestamps.filter((ts: number) => now - ts < WINDOW_MS);
+
+  // Tradeoff Notes:
+  // 1. Eventual Consistency: KV writes propagate across Cloudflare edge locations asynchronously.
+  // 2. Non-atomic concurrency: Parallel requests from the same IP at the same millisecond may read stale arrays.
+  if (timestamps.length >= limitMax) {
+    const oldestTs = timestamps[0];
+    const retryAfter = Math.ceil((WINDOW_MS - (now - oldestTs)) / 1000);
+    const resetAt = Math.floor((oldestTs + WINDOW_MS) / 1000);
+
     const errorBody = {
       error: {
         code: 'RATE_LIMIT_EXCEEDED',
-        message: 'You have reached the maximum allowed email generations (15/hour) for this demo session.',
+        message: `You have reached the maximum allowed generations (${limitMax}/hour) for this demo session.`,
         resetAt,
       },
     };
@@ -55,6 +58,7 @@ export async function onRequest(context: EventContext): Promise<Response> {
       status: 429,
       headers: {
         'Content-Type': 'application/json',
+        'Retry-After': String(retryAfter),
         'X-RateLimit-Limit': String(limitMax),
         'X-RateLimit-Remaining': '0',
         'X-RateLimit-Reset': String(resetAt),
@@ -62,21 +66,24 @@ export async function onRequest(context: EventContext): Promise<Response> {
     });
   }
 
-  // Increment count
-  const newCount = count + 1;
-  const remaining = Math.max(0, limitMax - newCount);
+  // Record current request timestamp
+  timestamps.push(now);
+  const remaining = Math.max(0, limitMax - timestamps.length);
+  const oldestTs = timestamps[0];
+  const resetAt = Math.floor((oldestTs + WINDOW_MS) / 1000);
 
   if (env.RATE_LIMIT_KV) {
     try {
-      await env.RATE_LIMIT_KV.put(kvKey, String(newCount), { expirationTtl: 3600 });
+      // expirationTtl: 3600 recycles inactive keys from KV storage when an IP stops making requests.
+      await env.RATE_LIMIT_KV.put(kvKey, JSON.stringify(timestamps), { expirationTtl: 3600 });
     } catch {
-      // ignore KV put error
+      // Fail-open: ignore KV put error
     }
   }
 
   const response = await next();
 
-  // Clone response to add headers
+  // Add rate limit headers to response
   const newHeaders = new Headers(response.headers);
   newHeaders.set('X-RateLimit-Limit', String(limitMax));
   newHeaders.set('X-RateLimit-Remaining', String(remaining));
@@ -88,3 +95,4 @@ export async function onRequest(context: EventContext): Promise<Response> {
     headers: newHeaders,
   });
 }
+

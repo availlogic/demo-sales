@@ -20,7 +20,7 @@ To strictly enforce business rule **BR-02 (Zero Data Retention)** and maintain z
 
 ## 2. Cloudflare KV Schema Specification (`RATE_LIMIT_KV`)
 
-Cloudflare KV provides distributed key-value storage at the edge to enforce IP-based rate limiting across `/api/generate` and `/api/refine` endpoints.
+Cloudflare KV provides distributed key-value storage at the edge to enforce IP-based sliding window rate limiting across `/api/generate` and `/api/refine` endpoints.
 
 ### 2.1 Binding Configuration
 Declared in `wrangler.toml`:
@@ -30,22 +30,27 @@ binding = "RATE_LIMIT_KV"
 id = "<YOUR_KV_NAMESPACE_ID>"
 ```
 
-### 2.2 Key Pattern & Value Schema
+### 2.2 Key Pattern & Value Schema (Sliding Window Log)
 
 #### Key Format
 ```
-ratelimit:{client_ip}:{YYYY-MM-DD-HH}
+rate:{client_ip}
 ```
-- `{client_ip}`: Client IP address extracted from `CF-Connecting-IP` header (e.g. `203.0.113.195`).
-- `{YYYY-MM-DD-HH}`: Hourly window identifier formatted in UTC (e.g. `2026-07-25-10`).
+- `{client_ip}`: Client IP address extracted strictly from `CF-Connecting-IP` header (e.g. `203.0.113.195`).
 
 #### Value Schema
-- **Type**: `string` (representing integer request count).
-- **Example Value**: `"4"` (indicates 4 requests consumed out of 15 allowed per hour).
+- **Type**: `string` (JSON array of millisecond timestamps).
+- **Example Value**: `"[1721970000000, 1721971000000]"` (stores timestamps of requests in the trailing 1-hour window).
 
-#### Time-to-Live (TTL) & Lifecycle
-- **TTL**: `3600` seconds (1 hour).
-- **Lifecycle**: Expiration managed automatically by Cloudflare KV. Once expired, the key is purged, resetting the client's rate limit counter.
+#### Cleansing Mechanisms & Lifecycle
+- **Array Timestamp Filtering**: Performed on every request via `timestamps.filter(ts => now - ts < 3600000)`. Only records within the last 1 hour (3,600,000 ms) are preserved. This is the primary mechanism for purging expired request logs.
+- **`expirationTtl` (Key Recycling)**: `3600` seconds (1 hour). Configured on `RATE_LIMIT_KV.put()` solely to physically delete inactive IP keys from KV storage when an IP stops sending requests.
+- **Fail-Open Policy**: If KV reads or writes fail due to network turbulence, requests default to open (allowed) to avoid impacting service availability.
+
+#### Architectural Tradeoffs
+1. **Eventual Consistency**: KV writes propagate across Cloudflare edge locations asynchronously (typically within seconds).
+2. **Non-Atomic Concurrency**: Parallel requests from the same IP at the exact same millisecond may read stale timestamp arrays.
+
 
 ---
 

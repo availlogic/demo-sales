@@ -15,7 +15,7 @@ In modern B2B sales, reps spend 20–30 minutes drafting personalized emails. Tr
 - **Frontend**: Single-Page Application (SPA) built with React 18, TypeScript 5, Vite, and Tailwind CSS.
 - **Serverless Edge Layer**: Cloudflare Pages & Pages Functions (`functions/api/`).
 - **Prompt & Quality Engineering**: Synthesizes full-sentence user inputs into grammatically flawless outreach copy; eliminates double articles, sentence splices, and dangling verbs.
-- **Rate Limiting**: Shared IP-based rate limiting via Cloudflare KV (`RATE_LIMIT_KV`), capping requests at 15/hour per IP.
+- **Rate Limiting**: Shared 1-hour sliding window log IP rate limiting via Cloudflare KV (`RATE_LIMIT_KV`), capping requests per IP.
 - **Stateless Privacy**: Zero user data retention. Inputs and outputs reside purely in ephemeral memory.
 - **LLM Proxy**: Integrates with Anthropic API `/v1/messages` format using `LLM_BASE_URL` and `LLM_API_KEY`.
 

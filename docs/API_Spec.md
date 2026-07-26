@@ -269,44 +269,59 @@ Output strictly valid JSON matching this structure:
 ## 5. Rate Limiting Middleware Specification (`functions/api/_middleware.ts`)
 
 - **KV Namespace**: `RATE_LIMIT_KV`
-- **Key Schema**: `ratelimit:{client_ip}:{YYYY-MM-DD-HH}`
-- **Window**: Rolling 1-hour window (3600s TTL)
-- **Limit**: Max 15 requests (combined `/api/generate` and `/api/refine`)
+- **Key Schema**: `rate:{client_ip}`
+- **Window**: 1-hour sliding window log (3,600,000 ms)
+- **Limit**: Configured via `RATE_LIMIT_MAX` (default 10, combined `/api/generate` and `/api/refine`)
 
 ```typescript
-// Pseudocode for _middleware.ts logic
+// Pseudocode for _middleware.ts logic (Sliding Window Log)
 export async function onRequest(context) {
-  const { request, env } = context;
+  const { request, env, next } = context;
   const ip = request.headers.get('CF-Connecting-IP') || '127.0.0.1';
-  const hourKey = new Date().toISOString().slice(0, 13); // e.g. "2026-07-25T10"
-  const kvKey = `ratelimit:${ip}:${hourKey}`;
+  const key = `rate:${ip}`;
+  const now = Date.now();
+  const WINDOW_MS = 60 * 60 * 1000;
+  const limitMax = parseInt(env.RATE_LIMIT_MAX || '10', 10);
 
-  const currentCount = parseInt((await env.RATE_LIMIT_KV.get(kvKey)) || '0', 10);
+  const raw = await env.RATE_LIMIT_KV.get(key);
+  let timestamps = raw ? JSON.parse(raw) : [];
 
-  if (currentCount >= 15) {
+  // Core cleanup: Filter out timestamps older than 1 hour (WINDOW_MS)
+  timestamps = timestamps.filter(ts => now - ts < WINDOW_MS);
+
+  if (timestamps.length >= limitMax) {
+    const oldestTs = timestamps[0];
+    const retryAfter = Math.ceil((WINDOW_MS - (now - oldestTs)) / 1000);
+    const resetAt = Math.floor((oldestTs + WINDOW_MS) / 1000);
+
     return new Response(
       JSON.stringify({
         error: {
           code: 'RATE_LIMIT_EXCEEDED',
-          message: 'You have reached the maximum allowed email generations (15/hour) for this demo session.',
-          resetAt: Math.ceil(Date.now() / 1000) + 3600
+          message: `You have reached the maximum allowed generations (${limitMax}/hour) for this demo session.`,
+          resetAt,
         }
       }),
       {
         status: 429,
         headers: {
           'Content-Type': 'application/json',
-          'X-RateLimit-Limit': '15',
-          'X-RateLimit-Remaining': '0'
+          'Retry-After': String(retryAfter),
+          'X-RateLimit-Limit': String(limitMax),
+          'X-RateLimit-Remaining': '0',
+          'X-RateLimit-Reset': String(resetAt),
         }
       }
     );
   }
 
-  await env.RATE_LIMIT_KV.put(kvKey, (currentCount + 1).toString(), { expirationTtl: 3600 });
-  const response = await context.next();
-  response.headers.set('X-RateLimit-Limit', '15');
-  response.headers.set('X-RateLimit-Remaining', (14 - currentCount).toString());
+  timestamps.push(now);
+  await env.RATE_LIMIT_KV.put(key, JSON.stringify(timestamps), { expirationTtl: 3600 });
+
+  const response = await next();
+  response.headers.set('X-RateLimit-Limit', String(limitMax));
+  response.headers.set('X-RateLimit-Remaining', String(limitMax - timestamps.length));
   return response;
 }
 ```
+

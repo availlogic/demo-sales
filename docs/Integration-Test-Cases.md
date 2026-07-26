@@ -17,33 +17,34 @@ All endpoints specified in `docs/API_Spec.md` are covered with deterministic req
 
 ## 2. Rate Limiting Middleware (`functions/api/_middleware.ts`) Integration Tests
 
-### TC-INT-01: KV Rate Limit Key Lifecycle & Counter Increment
+### TC-INT-01: KV Rate Limit Key Lifecycle & Sliding Window Timestamp Array
 - **Feature Area**: Rate Limiting Middleware (`RATE_LIMIT_KV`)
 - **Test Case ID**: `TC-INT-01`
 - **Priority**: Critical
-- **Preconditions**: Mock Cloudflare KV namespace initialized. Client IP `203.0.113.195` has 0 existing requests for the current hour key `ratelimit:203.0.113.195:2026-07-25-10`.
+- **Preconditions**: Mock Cloudflare KV namespace initialized. Client IP `203.0.113.195` has 0 existing requests for the key `rate:203.0.113.195`.
 - **Steps**:
   1. Send `POST /api/generate` with valid payload from IP `203.0.113.195`.
   2. Inspect response headers `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
-  3. Query KV key `ratelimit:203.0.113.195:2026-07-25-10`.
+  3. Query KV key `rate:203.0.113.195`.
   4. Send a second request from the same IP.
 - **Expected Result**: 
-  - First request headers: `X-RateLimit-Limit: 15`, `X-RateLimit-Remaining: 14`.
-  - KV key value updated to `"1"` with TTL `3600` seconds.
-  - Second request headers: `X-RateLimit-Remaining: 13`; KV value updated to `"2"`.
+  - First request headers: `X-RateLimit-Limit: 10`, `X-RateLimit-Remaining: 9`.
+  - KV key value updated to a stringified JSON array containing 1 timestamp `"[<timestamp>]"` with TTL `3600` seconds.
+  - Second request headers: `X-RateLimit-Remaining: 8`; KV value updated to JSON array with 2 timestamps.
 
-### TC-INT-02: HTTP 429 Rate Limit Exhaustion Threshold
+### TC-INT-02: HTTP 429 Rate Limit Exhaustion Threshold & Retry-After Header
 - **Feature Area**: Rate Limiting Middleware
 - **Test Case ID**: `TC-INT-02`
 - **Priority**: Critical
-- **Preconditions**: Mock KV key `ratelimit:203.0.113.195:2026-07-25-10` set to `"15"`.
+- **Preconditions**: Mock KV key `rate:203.0.113.195` set to a JSON array containing 10 active timestamps within the last 1 hour.
 - **Steps**:
-  1. Send 16th request `POST /api/generate` from IP `203.0.113.195`.
-  2. Inspect HTTP status code, response headers, and JSON error body.
+  1. Send 11th request `POST /api/generate` from IP `203.0.113.195`.
+  2. Inspect HTTP status code, response headers (`Retry-After`), and JSON error body.
   3. Send request `POST /api/refine` from the same IP.
 - **Expected Result**:
   - Response HTTP Status: `429 Too Many Requests`.
-  - Header: `X-RateLimit-Remaining: 0`.
+  - Header: `Retry-After: <seconds_until_oldest_timestamp_expires>`, `X-RateLimit-Remaining: 0`.
+  - KV key value remains unchanged (no 11th timestamp appended).
   - JSON Body matches standard error contract:
     ```json
     {
